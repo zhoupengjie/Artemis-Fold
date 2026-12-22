@@ -56,6 +56,7 @@ import com.limelight.utils.UiHelper;
 import android.annotation.SuppressLint;
 import android.annotation.TargetApi;
 import android.app.AlertDialog;
+import android.app.KeyguardManager;
 import android.app.PictureInPictureParams;
 import android.app.Service;
 import android.content.ClipData;
@@ -297,6 +298,10 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     public boolean isInputOnly = true;
     public boolean allowChangeMouseMode = true;
     private boolean onExternelDisplay = false;
+    private FoldDisplayMonitor foldMonitor;
+    private boolean foldResumed;
+    private volatile boolean foldRestarting;
+    private static final long FOLD_HOST_SETTLE_MS = 1500;
     private ImageButton floatingMenuButton;
     private ImageButton overlayToggleButton;
     private float floatingButtonDX, floatingButtonDY;
@@ -395,6 +400,9 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         }
 
         onExternelDisplay = currentDisplay.getDisplayId() != Display.DEFAULT_DISPLAY;
+        foldMonitor = FoldDisplayMonitor.configure(currentDisplay,
+                (DisplayManager) getSystemService(DISPLAY_SERVICE), timerHandler, prefConfig,
+                getIntent().getBooleanExtra(EXTRA_VDISPLAY, false), this::restartForFold);
 
         boolean shouldInvertDecoderResolution = false;
 
@@ -1187,6 +1195,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        updateFoldMonitor();
 
         // Set requested orientation for possible new screen size
         setPreferredOrientationForActivity();
@@ -1402,6 +1411,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        updateFoldMonitor();
 
         // We can't guarantee the state of modifiers keys which may have
         // lifted while focus was not on us. Clear the modifier state.
@@ -1680,6 +1690,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     @TargetApi(Build.VERSION_CODES.N)
     public void onMultiWindowModeChanged(boolean isInMultiWindowMode) {
         super.onMultiWindowModeChanged(isInMultiWindowMode);
+        updateFoldMonitor();
 
         // In multi-window, we don't want to use the full-screen layout
         // flag. It will cause us to collide with the system UI.
@@ -1742,8 +1753,55 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         streamContainer.onDestroy();
     }
 
+    private boolean canSwitchFold() {
+        return foldResumed && hasWindowFocus() && !isFinishing() && !isDestroyed() &&
+                !quitOnStop && !displayedFailureDialog &&
+                (Build.VERSION.SDK_INT < Build.VERSION_CODES.N || !isInMultiWindowMode()) &&
+                !((KeyguardManager) getSystemService(KEYGUARD_SERVICE)).isKeyguardLocked();
+    }
+
+    private void updateFoldMonitor() {
+        if (foldMonitor == null) {
+            return;
+        }
+        if (connected && !foldRestarting && canSwitchFold()) {
+            foldMonitor.start();
+        } else {
+            foldMonitor.stop();
+        }
+    }
+
+    private void restartForFold() {
+        if (!connected || foldRestarting || !canSwitchFold()) {
+            return;
+        }
+        foldRestarting = true;
+        Toast.makeText(this, R.string.fold_reconnecting, Toast.LENGTH_SHORT).show();
+        setInputGrabState(false);
+        timerHandler.removeCallbacks(backgroundPing);
+        // Stop the old native stream first. Apollo needs time to remove the old virtual display.
+        // Recreate the same activity with its original intent, without issuing an app quit.
+        stopConnection(() -> {
+            if (canSwitchFold() &&
+                    FoldDisplayMonitor.readPanel(getWindowManager().getDefaultDisplay()) != null) {
+                recreate();
+            } else if (!isDestroyed() && !isFinishing()) {
+                finish();
+            }
+        });
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        foldResumed = true;
+        updateFoldMonitor();
+    }
+
     @Override
     protected void onPause() {
+        foldResumed = false;
+        updateFoldMonitor();
         if (isFinishing()) {
             // Stop any further input device notifications before we lose focus (and pointer capture)
             if (controllerHandler != null) {
@@ -1852,7 +1910,10 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
 
         }
 
-        finish();
+        // A fold restart is the only deliberate activity recreation we want to keep alive.
+        if (!foldRestarting || !isChangingConfigurations()) {
+            finish();
+        }
     }
 
     public static String formatCurrentTime(long currentTimeMillis) {
@@ -3452,8 +3513,13 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     }
 
     private void stopConnection() {
+        stopConnection(null);
+    }
+
+    private void stopConnection(Runnable afterFoldStop) {
         if (connecting || connected) {
             connecting = connected = false;
+            updateFoldMonitor();
             updatePipAutoEnter();
 
             controllerHandler.stop();
@@ -3469,6 +3535,10 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             new Thread() {
                 public void run() {
                     conn.stop();
+                    if (afterFoldStop != null) {
+                        timerHandler.postDelayed(afterFoldStop, FOLD_HOST_SETTLE_MS);
+                        return;
+                    }
                     if (httpConn != null && quitOnStop) {
                         try {
                             sleep(1000);
@@ -3561,6 +3631,9 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
 
     @Override
     public void connectionTerminated(final int errorCode) {
+        if (foldRestarting) {
+            return;
+        }
         // Perform a connection test if the failure could be due to a blocked port
         // This does network I/O, so don't do it on the main thread.
         final int portFlags = MoonBridge.getPortFlagsFromTerminationErrorCode(errorCode);
@@ -3686,6 +3759,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                 connected = true;
                 connecting = false;
                 updatePipAutoEnter();
+                updateFoldMonitor();
 
                 // Hide the mouse cursor now after a short delay.
                 // Doing it before dismissing the spinner seems to be undone

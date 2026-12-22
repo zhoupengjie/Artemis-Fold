@@ -1,3 +1,15 @@
+# Artemis Fold
+
+Experimental Android client based on [Artemis](https://github.com/ClassicOldSong/moonlight-android).
+The `fold-auto-switch` branch chooses a streaming resolution for each supported phone panel.
+Enable **Use virtual display** and **Switch resolution when folding** in Video settings.
+Switching panels during a foreground stream briefly disconnects the client. Test with a desktop
+session first, since a host can close the running application on disconnect.
+
+[内外屏自动切换 · 设置、编译与测试](docs/fold.md)
+
+The `moonlight-noir` branch tracks upstream. The original project documentation follows.
+
 # Artemis Android
 
 Previously named Moonlight Noir
