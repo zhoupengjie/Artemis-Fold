@@ -1152,7 +1152,18 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         prefConfig.onscreenController= virtualController.switchShowHide() != 0;
     }
 
+    boolean isFoldCoverLandscape() {
+        return foldMonitor != null && foldMonitor.locksLandscape();
+    }
+
     private void setPreferredOrientationForActivity() {
+        if (isFoldCoverLandscape()) {
+            // Release the cover lock while the old session stops. The recreated
+            // activity reads the inner screen's actual orientation at startup.
+            setRequestedOrientation(foldRestarting ? ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+                    : ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE);
+            return;
+        }
         Display display = getActiveDisplay(Game.this, prefConfig);
 
         // For semi-square displays, we use more complex logic to determine which orientation to use (if any)
@@ -1779,6 +1790,9 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             return;
         }
         foldRestarting = true;
+        if (isFoldCoverLandscape()) {
+            setPreferredOrientationForActivity();
+        }
         Toast.makeText(this, R.string.fold_reconnecting, Toast.LENGTH_SHORT).show();
         setInputGrabState(false);
         timerHandler.removeCallbacks(backgroundPing);

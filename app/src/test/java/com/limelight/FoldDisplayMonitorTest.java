@@ -64,14 +64,41 @@ public class FoldDisplayMonitorTest {
         assertEquals(1080, prefs.height);
         assertEquals(33000, prefs.bitrate);
         assertEquals(3000, prefs.meteredBitrate);
-        assertTrue(prefs.autoOrientation && prefs.autoInvertVideoResolution);
+        assertFalse(prefs.autoOrientation);
+        assertFalse(prefs.autoInvertVideoResolution);
         setMode(2256, 2504);
         assertNotNull(create(true));
+        assertTrue(prefs.autoOrientation && prefs.autoInvertVideoResolution);
         assertEquals(2504, prefs.width);
         assertEquals(2256, prefs.height);
         assertEquals(50500, prefs.bitrate);
         assertEquals(90f, prefs.fps, 0f);
         assertEquals(100, prefs.resolutionScaleFactor);
+    }
+
+    @Test public void portraitCoverAlwaysRequestsLandscapeAndUnfoldRestoresOrientation() {
+        prefs.autoOrientation = prefs.autoInvertVideoResolution = true;
+        for (int[] dimensions : new int[][] {{1080, 2520}, {2520, 1080}}) {
+            setMode(dimensions[0], dimensions[1]);
+            assertTrue(create(true).locksLandscape());
+            assertFalse(prefs.autoOrientation);
+            assertFalse(prefs.autoInvertVideoResolution);
+            assertEquals(2412, prefs.width);
+            assertEquals(1080, prefs.height);
+        }
+        setMode(2256, 2504);
+        assertFalse(create(true).locksLandscape());
+        assertTrue(prefs.autoOrientation);
+        assertTrue(prefs.autoInvertVideoResolution);
+    }
+
+    @Test public void leavingFoldModeDoesNotOverrideManualOrientation() {
+        prefs.autoOrientation = prefs.autoInvertVideoResolution = true;
+        assertNull(create(false));
+        prefs.foldAutoSwitch = false;
+        assertNull(create(true));
+        assertTrue(prefs.autoOrientation);
+        assertTrue(prefs.autoInvertVideoResolution);
     }
 
     @Test public void unsupportedModesAndOptOutLeaveSettingsAlone() {

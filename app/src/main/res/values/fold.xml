@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="title_fold_auto_switch">Switch resolution when folding</string>
-    <string name="summary_fold_auto_switch">On supported panels, use 2504×2256 inside or 2412×1080 on the cover at 90 FPS. Folding reconnects the foreground stream. Apps that close on disconnect may lose progress.</string>
+    <string name="summary_fold_auto_switch">Stream in landscape at 2412×1080 on the cover and use 2504×2256 or 2256×2504 inside, targeting 90 FPS. Unfolding briefly disconnects and reconnects the stream. Apps that close on disconnect may lose progress.</string>
     <string name="fold_reconnecting">Display changed. Reconnecting the stream…</string>
 </resources>

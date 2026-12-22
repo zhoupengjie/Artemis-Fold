@@ -13,6 +13,7 @@ final class FoldDisplayMonitor implements DisplayManager.DisplayListener {
     private final DisplayManager displays;
     private final Handler handler;
     private final FoldSwitch transition;
+    private final FoldProfile initialPanel;
     private final Runnable reconnect;
     private final Runnable check = this::checkPanel;
     private boolean listening;
@@ -44,8 +45,10 @@ final class FoldDisplayMonitor implements DisplayManager.DisplayListener {
         config.fps = FoldProfile.FPS;
         config.bitrate = profile.bitrateKbps;
         config.resolutionScaleFactor = 100;
-        config.autoOrientation = true;
-        config.autoInvertVideoResolution = true;
+        // The cover starts in landscape even when launched from a portrait app list.
+        // Only swap the dimensions for portrait sessions on the inner panel.
+        config.autoOrientation = profile == FoldProfile.INNER;
+        config.autoInvertVideoResolution = config.autoOrientation;
         return new FoldDisplayMonitor(displays, handler, profile, reconnect);
     }
 
@@ -53,8 +56,13 @@ final class FoldDisplayMonitor implements DisplayManager.DisplayListener {
                                Runnable reconnect) {
         this.displays = displays;
         this.handler = handler;
+        this.initialPanel = profile;
         this.transition = new FoldSwitch(profile);
         this.reconnect = reconnect;
+    }
+
+    boolean locksLandscape() {
+        return initialPanel == FoldProfile.COVER;
     }
 
     void start() {

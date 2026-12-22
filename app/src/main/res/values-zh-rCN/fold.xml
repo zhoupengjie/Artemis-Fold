@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="title_fold_auto_switch">内外屏自动切换分辨率</string>
-    <string name="summary_fold_auto_switch">匹配到支持的屏幕时，内屏使用 2504×2256，外屏使用 2412×1080，目标 90 帧。折叠或展开会短暂断开并重连前台串流。若主机设置为断开时关闭游戏，可能丢失进度。</string>
+    <string name="summary_fold_auto_switch">外屏固定横屏 2412×1080，内屏按连接时的方向使用 2504×2256 或 2256×2504，目标 90 帧。展开时会短暂断开并重连。若主机设置为断开时关闭游戏，可能丢失进度。</string>
     <string name="fold_reconnecting">屏幕已切换，正在重新连接串流…</string>
 </resources>
