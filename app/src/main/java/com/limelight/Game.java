@@ -301,6 +301,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     private FoldDisplayMonitor foldMonitor;
     private boolean foldResumed;
     private volatile boolean foldRestarting;
+    private static final String STATE_FOLD_RECONNECT = "artemis.fold.reconnect";
     private static final long FOLD_HOST_SETTLE_MS = 1500;
     private ImageButton floatingMenuButton;
     private ImageButton overlayToggleButton;
@@ -792,6 +793,8 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                 .setLaunchRefreshRate(prefConfig.fps)
                 .setRefreshRate(chosenFrameRate)
                 .setVirtualDisplay(vDisplay)
+                .setFoldReconnect(foldMonitor != null && savedInstanceState != null &&
+                        savedInstanceState.getBoolean(STATE_FOLD_RECONNECT, false))
                 .setResolutionScaleFactor(prefConfig.resolutionScaleFactor)
                 .setApp(app)
                 .setEnableUltraLowLatency(prefConfig.enableUltraLowLatency)
@@ -1789,6 +1792,12 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                 finish();
             }
         });
+    }
+
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putBoolean(STATE_FOLD_RECONNECT, foldRestarting);
     }
 
     @Override

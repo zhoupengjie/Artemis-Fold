@@ -15,6 +15,7 @@ public class StreamConfiguration {
     private float refreshRate;
     private float launchRefreshRate;
     private boolean virtualDisplay;
+    private boolean foldReconnect;
     private int resolutionScaleFactor;
     private int clientRefreshRateX100;
     private int bitrate;
@@ -58,6 +59,11 @@ public class StreamConfiguration {
 
         public StreamConfiguration.Builder setLaunchRefreshRate(float refreshRate) {
             config.launchRefreshRate = refreshRate;
+            return this;
+        }
+
+        public StreamConfiguration.Builder setFoldReconnect(boolean reconnect) {
+            config.foldReconnect = reconnect;
             return this;
         }
 
@@ -194,6 +200,8 @@ public class StreamConfiguration {
             return (int)(launchRefreshRate * 1000);
         }
     }
+
+    public boolean isFoldReconnect() { return foldReconnect && virtualDisplay; }
 
     public boolean getVirtualDisplay() { return virtualDisplay; }
 

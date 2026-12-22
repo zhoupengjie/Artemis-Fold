@@ -51,6 +51,7 @@ public class NvConnection {
     private static Semaphore connectionAllowed = new Semaphore(1);
     private final boolean isMonkey;
     private final Context appContext;
+    private volatile boolean stopped;
 
     public NvConnection(Context appContext, ComputerDetails.AddressTuple host, int httpsPort, String uniqueId, StreamConfiguration config, LimelightCryptoProvider cryptoProvider, X509Certificate serverCert)
     {
@@ -90,6 +91,7 @@ public class NvConnection {
     }
 
     public void stop() {
+        stopped = true;
         // Interrupt any pending connection. This is thread-safe.
         MoonBridge.interruptConnection();
 
@@ -310,6 +312,10 @@ public class NvConnection {
             }
         }
         
+        if (context.streamConfig.isFoldReconnect()) {
+            return reconnectFoldApp(h, serverInfo, app);
+        }
+
         // If there's a game running, resume it
         if (h.getCurrentGame(serverInfo) != 0 || (h.getCurrentGameUUID(serverInfo) != null && !h.getCurrentGameUUID(serverInfo).isEmpty())) {
             try {
@@ -348,6 +354,57 @@ public class NvConnection {
         else {
             return launchNotRunningApp(h, context);
         }
+    }
+
+    // Apollo may report a free host but retain the old app UUID while restoring physical
+    // monitors. Launching during this interval can resume a nonexistent desktop.
+    private boolean reconnectFoldApp(NvHTTP h, String serverInfo, NvApp app)
+            throws IOException, XmlPullParserException {
+        boolean resumeFailed = false;
+        long deadline = android.os.SystemClock.elapsedRealtime() + 6000;
+        while (!stopped && android.os.SystemClock.elapsedRealtime() < deadline) {
+            if (h.getPairState(serverInfo) != PairingManager.PairState.PAIRED) {
+                return false;
+            }
+            FoldReconnect.Action action = FoldReconnect.decide(h.getCurrentGame(serverInfo),
+                    h.getCurrentGameUUID(serverInfo), app.getAppId(), app.getAppUUID(), resumeFailed);
+            LimeLog.info("Fold reconnect: " + action);
+            if (stopped) {
+                return false;
+            }
+            switch (action) {
+                case STOP:
+                    context.connListener.displayMessage("Another app is running. Automatic reconnect stopped.");
+                    return false;
+                case LAUNCH:
+                    return launchNotRunningApp(h, context);
+                case RESUME:
+                    try {
+                        return h.launchApp(context, "resume", app.getAppUUID(), app.getAppId(), context.negotiatedHdr);
+                    } catch (HostHttpResponseException e) {
+                        if (!FoldReconnect.sessionGone(e)) {
+                            throw e;
+                        }
+                        resumeFailed = true;
+                    }
+                    break;
+                case WAIT:
+                    break;
+            }
+            try {
+                Thread.sleep(300);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+            if (!stopped) {
+                serverInfo = h.getServerInfo(true);
+            }
+        }
+        if (!stopped) {
+            context.connListener.displayMessage("The host is still closing the previous desktop. Reconnect manually.");
+        }
+        return false;
     }
 
     protected boolean quitAndLaunch(NvHTTP h, ConnectionContext context) throws IOException,
@@ -418,7 +475,7 @@ public class NvConnection {
                     } catch (XmlPullParserException | IOException e) {
                         e.printStackTrace();
                         context.connListener.displayMessage(e.getMessage());
-                        retry = context.connListener.stageFailed(appName, MoonBridge.ML_PORT_FLAG_TCP_47984 | MoonBridge.ML_PORT_FLAG_TCP_47989, tryCount < 2 ? 0 : -408);
+                        retry = context.connListener.stageFailed(appName, MoonBridge.ML_PORT_FLAG_TCP_47984 | MoonBridge.ML_PORT_FLAG_TCP_47989, tryCount < 2 && !context.streamConfig.isFoldReconnect() ? 0 : -408);
                         if (!retry) {
                             return;
                         }
@@ -434,6 +491,9 @@ public class NvConnection {
                     }
                 } while (tryCount < 5);
 
+                if (stopped && context.streamConfig.isFoldReconnect()) {
+                    return;
+                }
                 if (tryCount >= 5) {
                     context.connListener.stageFailed(appName, 0, -408);
                     return;
